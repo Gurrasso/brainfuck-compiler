@@ -1,11 +1,8 @@
 package main
 
 import "core:os"
-import "core:log"
 import "core:fmt"
 import "core:strings"
-import "core:strconv"
-import "core:mem"
 
 // ============
 //   GET ARGS
@@ -50,7 +47,10 @@ handle_args :: proc() -> (bf_path: string, should_run: bool){
 	args = os.args[1:]
 
 	// Checks if args is empty
-	if len(args) == 0 do return "", false
+	if len(args) == 0 {
+		if flag_table[.help].action != nil do flag_table[.help].action()
+		return "", false
+	}
 
 	// TODO: Maybe we want to delete args to clear memory?
 
@@ -74,7 +74,7 @@ handle_args :: proc() -> (bf_path: string, should_run: bool){
 			}
 		}
 
-		// Not a flag, part of expression
+		// Not a flag
 		if in_path < 2 do in_path += in_path == 0 ? 1 : 0
 		else do continue
 		if output == "" {
@@ -94,8 +94,6 @@ flag_is_present :: proc(flags: ..Flags) -> bool{
 	return false
 }
 
-
-
 // Creates a help message string
 get_help_message :: proc() -> string{
 	help_string: string = ""
@@ -110,7 +108,7 @@ get_help_message :: proc() -> string{
 
 	exe_name = exe_name[strings.last_index_any(exe_name, "/\\")+1:]
 
-	help_string = strings.concatenate({help_string, "Usage: ", exe_name, " <expression> [options...]"}, context.temp_allocator)
+	help_string = strings.concatenate({help_string, "Usage: ", exe_name, " <TODO> [options...]"}, context.temp_allocator)
 
 	// Flags explanation
 	longest_flag: int
