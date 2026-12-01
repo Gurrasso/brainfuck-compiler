@@ -22,8 +22,6 @@ colors :: Color{
 //         LOAD FILES
 // ---------------------------
 
-
-
 File_data :: string
 
 load_file :: proc(filepath: string) -> (file_data: File_data, err: Error){

@@ -41,7 +41,7 @@ flag_table : [Flags]Flag_info = {
 
 triggered_flags : [Flags]bool = {}
 
-handle_args :: proc() -> (bf_path: string, should_run: bool){
+handle_args :: proc() -> (bf_path_rel: string, should_run: bool){
 
 	args: []string
 	args = os.args[1:]
