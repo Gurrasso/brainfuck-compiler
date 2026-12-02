@@ -1,5 +1,6 @@
 package main
 
+import "core:strings"
 import "core:fmt"
 import "core:os"
 
@@ -9,6 +10,7 @@ Error :: enum{
 	NONE,
 
 	INVALID_CHAR,
+	NIL_TOKEN_TYPE,
 
 	NOT_VALID_BF_FILE,
 	FILE_READ_FAILED,
@@ -41,7 +43,14 @@ main :: proc(){
 		}
 	}
 
-	fmt.println(file_data)
+	tokens, lexer_err := tokenize_bf(file_data)
+
+	if lexer_err.kind != .NONE{
+		print_lexer_error(file_data, lexer_err)
+		return
+	}
+
+	fmt.println(tokens)
 }
 
 // --------------------------
@@ -78,4 +87,126 @@ Token_type :: enum{
 
 	LOOP_START,
 	LOOP_END,
+	EOF,
+}
+
+Lexer :: struct{
+	src: File_data,
+	pos: int,
+}
+
+advance_rune :: proc(lexer: ^Lexer) -> (Token, Lexer_error){
+	if lexer.pos > len(lexer.src) - 1 do return {.EOF, {}, lexer.pos}, {}
+
+	token: Token = {}
+
+	// skip whitespace
+	if strings.is_ascii_space(lexer_peek(lexer)) {
+		lexer.pos += 1
+		return token, {}
+	}
+
+	switch lexer_peek(lexer){
+	case '/':									// Skip comments
+		if lexer_peek_next(lexer) == '/'{
+			for {
+				lexer.pos += 1
+				if lexer_peek_next(lexer) == '\n' do break
+			}
+		}else if lexer_peek_next(lexer) == '*'{
+			for {
+				lexer.pos += 1
+				if lexer_peek_next(lexer) == '*' && lexer_peek(lexer, 2) == '/' do break
+			}
+		}
+	case '>':
+		token = {
+			.PTR_INC,
+			'>',
+			lexer.pos
+		}
+	case '<':
+		token = {
+			.PTR_DEC,
+			'<',
+			lexer.pos
+		}
+	case '+':
+		token = {
+			.DATA_INC,
+			'+',
+			lexer.pos
+		}
+	case '-':
+		token = {
+			.DATA_DEC,
+			'-',
+			lexer.pos
+		}
+	case '.':
+		token = {
+			.PUT_CHAR,
+			'.',
+			lexer.pos
+		}
+	case ',':
+		token = {
+			.GET_CHAR,
+			',',
+			lexer.pos
+		}
+	case '[':
+		token = {
+			.LOOP_START,
+			'[',
+			lexer.pos
+		}
+	case ']':
+		token = {
+			.LOOP_END,
+			']',
+			lexer.pos
+		}
+	case:
+		return token, {
+			.INVALID_CHAR,
+			lexer.pos,
+			lexer_peek(lexer)
+		}
+	}
+
+	lexer.pos += 1
+
+	return token, {}
+}
+
+lexer_peek_next :: proc(lexer: ^Lexer) -> rune{
+	return lexer_peek(lexer, 1)
+}
+
+lexer_peek :: proc(lexer: ^Lexer, offset: int = 0) -> rune{
+	if lexer.pos+offset > len(lexer.src) - 1 do return {}
+
+	else do return rune(lexer.src[lexer.pos+offset])
+}
+
+tokenize_bf :: proc(file_data: File_data) -> (Tokens, Lexer_error){
+	tokens := make([dynamic]Token, 0)
+	lexer: Lexer = {
+		file_data,
+		0,
+	}
+
+	for {
+		next_token, err := advance_rune(&lexer)
+		
+		if err.kind != .NONE do return nil, err
+
+		if next_token.type == .EOF do break
+
+		if next_token.type != .NIL do append(&tokens, next_token)
+	}
+
+
+	return tokens[:], {}
 }
