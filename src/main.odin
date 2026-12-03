@@ -125,9 +125,18 @@ advance_rune :: proc(lexer: ^Lexer) -> (Token, Lexer_error){
 				if lexer_peek_next(lexer) == '\n' do break
 			}
 		}else if lexer_peek_next(lexer) == '*'{
-			for {
+			for { 			// TODO: Fix /* not ever finding a */ until EOF to throw an error 
 				lexer.pos += 1
-				if lexer_peek_next(lexer) == '*' && lexer_peek(lexer, 2) == '/' do break
+				if lexer_peek_next(lexer) == '*' && lexer_peek(lexer, 2) == '/' {
+					lexer.pos += 2 // Skip */
+					break
+				}
+			}
+		}else{
+			return token, {
+				.INVALID_CHAR,
+				lexer.pos,
+				lexer_peek(lexer)
 			}
 		}
 	case '>':
