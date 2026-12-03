@@ -108,7 +108,7 @@ get_help_message :: proc() -> string{
 
 	exe_name = exe_name[strings.last_index_any(exe_name, "/\\")+1:]
 
-	help_string = strings.concatenate({help_string, "Usage: ", exe_name, " <TODO> [options...]"}, context.temp_allocator)
+	help_string = strings.concatenate({help_string, "Usage: ", exe_name, " <path_to_file.bf> [options...]"}, context.temp_allocator)
 
 	// Flags explanation
 	longest_flag: int

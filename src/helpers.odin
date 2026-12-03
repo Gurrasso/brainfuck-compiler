@@ -18,9 +18,9 @@ colors :: Color{
 }
 
 
-// ---------------------------
+// ===========================
 //         LOAD FILES
-// ---------------------------
+// ===========================
 
 File_data :: string
 
@@ -50,13 +50,13 @@ has_file_suffix :: proc(filename: string, suffix: cstring) -> bool{
 	return strings.has_suffix(filename, suffix)
 }
 
-// -----------------------
+// =======================
 //         ERRORS
-// -----------------------
+// =======================
 
 // Print the error to stderr with some nice formatting
 print_lexer_error :: proc(file_data: File_data, err: Lexer_error){
-	line := find_line_count(file_data, err.position)
+	line, line_pos := find_line_count(file_data, err.position)
 
 	fmt.eprintln(colors.red, "ERROR:", colors.reset, tokenize_error_message(err, line))
 
@@ -64,7 +64,7 @@ print_lexer_error :: proc(file_data: File_data, err: Lexer_error){
 	fmt.eprintln(" ", get_line(file_data, line))
 
 	// Print caret
-	fmt.eprintln(strings.repeat(" ", err.position+1), "^")
+	fmt.eprintln(strings.repeat(" ", line_pos+1), "^")
 }
 
 // Get the error message depending on the error
@@ -81,15 +81,23 @@ tokenize_error_message :: proc(err: Lexer_error, line: int) -> string{
 	}
 }
 
-find_line_count :: proc(file_data: File_data, pos: int) -> int{
-	line: int = 1
+find_line_count :: proc(file_data: File_data, pos: int) -> (int, int){
+	if pos > len(file_data)-1 do panic(fmt.tprintf("Tried to reach pos out of bounds range 0..<%v, got %v", len(file_data), pos))
+
+	line: int = 1 // Line count starts at 1
+	line_pos: int = -1 // -1 to account for pos 0 being the first pos
 	for i in 0..=pos{
-		if file_data[i] == '\n' do line += 1
+		if file_data[i] == '\n' {
+			line += 1
+			line_pos = -1
+		} else do line_pos += 1
 	}
 
-	return line
+	return line, line_pos
 }
 
 get_line :: proc(file_data: File_data, line:int) -> string{
-	return strings.split_lines(file_data)[line-1]
+	lines := strings.split_lines(file_data)
+	if line > len(lines) do panic(fmt.tprintf("Tried to get line out of bounds range 0..<%v, got %v", len(lines), line))
+	return lines[line-1]
 }

@@ -1,8 +1,19 @@
+/*
+												====TODO==== 
+
+	Ignore all non valid characters and dont allow for comments?	
+						(brainfuck actually doesnt handle comments 
+						and usually just ignores all non valid 
+						characters, can create issues if you for 
+						example want to comment out code)
+*/
+
 package main
 
 import "core:strings"
 import "core:fmt"
 import "core:os"
+import "core:mem"
 
 VERSION :: "-"
 
@@ -53,9 +64,9 @@ main :: proc(){
 	fmt.println(tokens)
 }
 
-// --------------------------
+// ==========================
 //           LEXER
-// --------------------------
+// ==========================
 
 Lexer_error :: struct{
 	kind: Error, // What type of error is it
@@ -207,6 +218,24 @@ tokenize_bf :: proc(file_data: File_data) -> (Tokens, Lexer_error){
 		if next_token.type != .NIL do append(&tokens, next_token)
 	}
 
-
 	return tokens[:], {}
 }
+
+
+// =========================
+//          PARSER
+// =========================
+
+Parse_error :: struct{
+	kind: Error,
+	position: int,
+	char: rune,
+}
+
+Parser :: struct{
+	tokens: Tokens,
+	pos: int,
+	arena: mem.Dynamic_Arena,
+}
+
+
