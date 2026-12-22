@@ -61,7 +61,9 @@ main :: proc(){
 		return
 	}
 
-	fmt.println(tokens)
+	for token in tokens{
+		fmt.println(token.type)
+	}
 }
 
 // ==========================
