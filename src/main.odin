@@ -18,14 +18,14 @@ import "core:mem"
 VERSION :: "-"
 
 Error :: enum{
-	NONE,
+	None,
 
-	INVALID_CHAR,
-	NIL_TOKEN_TYPE,
+	Invalid_Char,
+	Nil_Token_Type,
 
-	NOT_VALID_BF_FILE,
-	FILE_READ_FAILED,
-	GET_ABS_PATH_FAILED,
+	Not_Valid_Bf_File,
+	File_Read_Failed,
+	Get_Abs_Path_Failed,
 }
 
 main :: proc(){
@@ -43,7 +43,7 @@ main :: proc(){
 		}
 	}
 
-	file_data: File_data
+	file_data: File_Data
 	{
 		err: Error
 		file_data, err = load_file(bf_path_abs)
@@ -56,7 +56,7 @@ main :: proc(){
 
 	tokens, lexer_err := tokenize_bf(file_data)
 
-	if lexer_err.kind != .NONE{
+	if lexer_err.kind != .None{
 		print_lexer_error(file_data, lexer_err)
 		return
 	}
@@ -70,7 +70,7 @@ main :: proc(){
 //           LEXER
 // ==========================
 
-Lexer_error :: struct{
+Lexer_Error :: struct{
 	kind: Error, // What type of error is it
 	position: int, // Where in the code is the character causing the error
 	char: rune, // Char that is causing the error 
@@ -78,37 +78,35 @@ Lexer_error :: struct{
 
 Tokens :: []Token
 
-// A tokens data
 Token :: struct{
-	type: Token_type,
+	type: Token_Type,
 	value: rune,
 	pos: int,
 }
 
-// The type of a token
-Token_type :: enum{
-	NIL,
+Token_Type :: enum{
+	Nil,
 
-	PTR_INC,
-	PTR_DEC,
+	Ptr_Inc,
+	Ptr_Dec,
 
-	DATA_INC,
-	DATA_DEC,
+	Data_Inc,
+	Data_Dec,
 
-	PUT_CHAR,
-	GET_CHAR,
+	Put_Char,
+	Get_Char,
 
-	LOOP_START,
-	LOOP_END,
+	Loop_Start,
+	Loop_End,
 	EOF,
 }
 
 Lexer :: struct{
-	src: File_data,
+	src: File_Data,
 	pos: int,
 }
 
-advance_rune :: proc(lexer: ^Lexer) -> (Token, Lexer_error){
+advance_rune :: proc(lexer: ^Lexer) -> (Token, Lexer_Error){
 	if lexer.pos > len(lexer.src) - 1 do return {.EOF, {}, lexer.pos}, {}
 
 	token: Token = {}
@@ -136,62 +134,62 @@ advance_rune :: proc(lexer: ^Lexer) -> (Token, Lexer_error){
 			}
 		}else{
 			return token, {
-				.INVALID_CHAR,
+				.Invalid_Char,
 				lexer.pos,
 				lexer_peek(lexer)
 			}
 		}
 	case '>':
 		token = {
-			.PTR_INC,
+			.Ptr_Inc,
 			'>',
 			lexer.pos
 		}
 	case '<':
 		token = {
-			.PTR_DEC,
+			.Ptr_Dec,
 			'<',
 			lexer.pos
 		}
 	case '+':
 		token = {
-			.DATA_INC,
+			.Data_Inc,
 			'+',
 			lexer.pos
 		}
 	case '-':
 		token = {
-			.DATA_DEC,
+			.Data_Dec,
 			'-',
 			lexer.pos
 		}
 	case '.':
 		token = {
-			.PUT_CHAR,
+			.Put_Char,
 			'.',
 			lexer.pos
 		}
 	case ',':
 		token = {
-			.GET_CHAR,
+			.Get_Char,
 			',',
 			lexer.pos
 		}
 	case '[':
 		token = {
-			.LOOP_START,
+			.Loop_Start,
 			'[',
 			lexer.pos
 		}
 	case ']':
 		token = {
-			.LOOP_END,
+			.Loop_End,
 			']',
 			lexer.pos
 		}
 	case:
 		return token, {
-			.INVALID_CHAR,
+			.Invalid_Char,
 			lexer.pos,
 			lexer_peek(lexer)
 		}
@@ -212,7 +210,7 @@ lexer_peek :: proc(lexer: ^Lexer, offset: int = 0) -> rune{
 	else do return rune(lexer.src[lexer.pos+offset])
 }
 
-tokenize_bf :: proc(file_data: File_data) -> (Tokens, Lexer_error){
+tokenize_bf :: proc(file_data: File_Data) -> (Tokens, Lexer_Error){
 	tokens := make([dynamic]Token, 0)
 	lexer: Lexer = {
 		file_data,
@@ -222,11 +220,11 @@ tokenize_bf :: proc(file_data: File_data) -> (Tokens, Lexer_error){
 	for {
 		next_token, err := advance_rune(&lexer)
 		
-		if err.kind != .NONE do return nil, err
+		if err.kind != .None do return nil, err
 
 		if next_token.type == .EOF do break
 
-		if next_token.type != .NIL do append(&tokens, next_token)
+		if next_token.type != .Nil do append(&tokens, next_token)
 	}
 
 	return tokens[:], {}
@@ -237,7 +235,15 @@ tokenize_bf :: proc(file_data: File_data) -> (Tokens, Lexer_error){
 //          PARSER
 // =========================
 
-Parse_error :: struct{
+Node :: struct {
+    kind: Node_Kind,
+    pos:  int,     // from Token.pos, useful for error messages
+    body: []Node,  // only used when kind == .Loop
+}
+
+Program :: []Node
+
+Parse_Error :: struct{
 	kind: Error,
 	position: int,
 	char: rune,
@@ -249,4 +255,12 @@ Parser :: struct{
 	arena: mem.Dynamic_Arena,
 }
 
-
+Node_Kind :: enum {
+    Ptr_Inc,
+    Ptr_Dec,
+    Data_Inc,
+    Data_Dec,
+    Put_Char,
+    Get_Char,
+    Loop,
+}

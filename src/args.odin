@@ -9,19 +9,19 @@ import "core:strings"
 // ============
 
 Flags :: enum{
-	help,
-	version,
+	Help,
+	Version,
 }
 
-Flag_info :: struct {
+Flag_Info :: struct {
 	flag: string,
 	early_exit: bool,
 	action: proc(),
 	desc: string, // A string to describe the flag
 }
 
-flag_table : [Flags]Flag_info = {
-	.help = {
+flag_table : [Flags]Flag_Info = {
+	.Help = {
 		"--help",
 		true,
 		proc(){
@@ -29,7 +29,7 @@ flag_table : [Flags]Flag_info = {
 		},
 		"Prints this help message"
 	},
-	.version = {
+	.Version = {
 		"--version",
 		true,
 		proc(){
@@ -48,7 +48,7 @@ handle_args :: proc() -> (bf_path_rel: string, should_run: bool){
 
 	// Checks if args is empty
 	if len(args) == 0 {
-		if flag_table[.help].action != nil do flag_table[.help].action()
+		if flag_table[.Help].action != nil do flag_table[.Help].action()
 		return "", false
 	}
 
