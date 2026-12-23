@@ -54,15 +54,30 @@ main :: proc(){
 		}
 	}
 
-	tokens, lexer_err := tokenize_bf(file_data)
+	tokens: Tokens
+	{
+		err: Lexer_Error
+		tokens, err = tokenize_bf(file_data)
 
-	if lexer_err.kind != .None{
-		print_lexer_error(file_data, lexer_err)
-		return
+		if err.kind != .None{
+			print_lexer_error(file_data, err)
+			return
+		}
 	}
 
 	for token in tokens{
 		fmt.println(token.type)
+	}
+
+	program: Program
+	{
+		err: Parser_Error
+		program, err = parse_tokens(tokens)
+
+		if err.kind != .None{
+			print_parser_error(file_data, err)
+			return
+		}
 	}
 }
 
@@ -243,7 +258,7 @@ Node :: struct {
 
 Program :: []Node
 
-Parse_Error :: struct{
+Parser_Error :: struct{
 	kind: Error,
 	position: int,
 	char: rune,
@@ -265,6 +280,24 @@ Node_Kind :: enum {
     Loop,
 }
 
-parse_tokens :: proc(tokens: Tokens) -> (Program, Parse_Error){
-	return {}, {}
+parse_tokens :: proc(tokens: Tokens) -> (Program, Parser_Error){
+	program: Program
+	p := new(Parser)
+	p^ = {
+		tokens,
+		0,
+		{}
+	}
+
+	mem.dynamic_arena_init(&p.arena)
+	defer{
+		mem.dynamic_arena_destroy(&p.arena)
+		free(p)
+	}
+
+	return program, {
+		.None,
+		0,
+		{}
+	}
 }

@@ -101,3 +101,25 @@ get_line :: proc(file_data: File_Data, line:int) -> string{
 	if line > len(lines) do panic(fmt.tprintf("Tried to get line out of bounds range 0..<%v, got %v", len(lines), line))
 	return lines[line-1]
 }
+
+print_parser_error :: proc(file_data: File_Data, err: Parser_Error){
+	line, line_pos := find_line_count(file_data, err.position)
+
+	fmt.eprintln(colors.red, "ERROR:", colors.reset, parser_error_message(err, line))
+
+	// Print expression
+	fmt.eprintln(" ", get_line(file_data, line))
+
+	// Print caret
+	fmt.eprintln(strings.repeat(" ", line_pos+1), "^")
+}
+
+// Get the error message depending on the error
+parser_error_message :: proc(err: Parser_Error, line: int) -> string{
+	#partial switch err.kind{
+	case .None:
+		return fmt.tprintf("No Error at character '%v' on line %v", err.char, line)
+	case:
+		return "Unknown tokenizer error"
+	}
+}
