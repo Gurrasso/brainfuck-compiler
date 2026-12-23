@@ -264,3 +264,7 @@ Node_Kind :: enum {
     Get_Char,
     Loop,
 }
+
+parse_tokens :: proc(tokens: Tokens) -> (Program, Parse_Error){
+	return {}, {}
+}
