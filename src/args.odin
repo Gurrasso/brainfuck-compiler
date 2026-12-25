@@ -1,126 +1,64 @@
 package main
 
-import "core:os"
+import "core:flags"
 import "core:fmt"
-import "core:strings"
+import "core:os"
+import "core:path/filepath"
 
-// ============
-//   GET ARGS
-// ============
-
-Flags :: enum{
-	Help,
-	Version,
+Options :: struct {
+	version: bool   `usage:"Prints the version."`,
+	bf_path: string `args:"pos=0" usage:"Path to brainfuck source file (.bf)."`,
 }
 
-Flag_Info :: struct {
-	flag: string,
-	early_exit: bool,
-	action: proc(),
-	desc: string, // A string to describe the flag
-}
+DEBUG_DISCLAIMER :: "[PLEASE NOTE]: This executable was built in debug mode which means it will print additional debug data"
 
-flag_table : [Flags]Flag_Info = {
-	.Help = {
-		"--help",
-		true,
-		proc(){
-			fmt.println(get_help_message())
-		},
-		"Prints this help message"
-	},
-	.Version = {
-		"--version",
-		true,
-		proc(){
-			fmt.println("Version:", VERSION)
-		},
-		"Prints the version"
-	},
-}
+// handle_args parses CLI arguments using core:flags.
+// Returns the brainfuck file path and whether execution should continue.
+handle_args :: proc() -> (bf_path_rel: string, should_run: bool) {
+	opt: Options
+	style := flags.Parsing_Style.Unix
 
-triggered_flags : [Flags]bool = {}
+	args: []string = os.args[1:] if len(os.args) > 1 else {}
+	program := filepath.base(os.args[0]) if len(os.args) > 0 else "bfc"
 
-handle_args :: proc() -> (bf_path_rel: string, should_run: bool){
+	err := flags.parse(&opt, args, style)
+	if err != nil {
+		stderr := os.to_stream(os.stderr)
+		stdout := os.to_stream(os.stdout)
 
-	args: []string
-	args = os.args[1:]
+		_, is_help := err.(flags.Help_Request)
 
-	// Checks if args is empty
-	if len(args) == 0 {
-		if flag_table[.Help].action != nil do flag_table[.Help].action()
+		// Handle the debug disclaimer
+		if ODIN_DEBUG && (len(args) == 0 || is_help) {
+			out := stdout if is_help else stderr
+			fmt.wprintln(out, colors.yellow, DEBUG_DISCLAIMER, colors.reset)
+			fmt.wprintln(out)
+		}
+
+		// On missing/invalid args (not help), show usage before the error for discoverability.
+		if len(args) == 0 && !is_help {
+			flags.write_usage(stderr, typeid_of(Options), program, style)
+			fmt.wprintln(stderr)
+		}
+
+		flags.print_errors(typeid_of(Options), err, program, style)
 		return "", false
 	}
 
-	// TODO: Maybe we want to delete args to clear memory?
-
-	output: string
-
-	in_path: int
-
-	// Check if this arg is a flag
-	outer: for arg in args {
-		// Check if this arg is a flag
-		for info, flag_enum in flag_table {
-			if arg == info.flag {
-				in_path += 1
-				triggered_flags[flag_enum] = true
-				if info.action != nil do info.action()
-
-				if info.early_exit {
-					return output, false
-				}
-				continue outer
-			}
-		}
-
-		// Not a flag
-		if in_path < 2 do in_path += in_path == 0 ? 1 : 0
-		else do continue
-		if output == "" {
-			output = arg
-		} else {
-			output = strings.join({output, arg}, " ")
-		}
+	if opt.version {
+		fmt.println("Version:", VERSION)
+		return "", false
 	}
 
-	return output, true
-}
-
-// Checks if a flag or one of multiple flags is present
-flag_is_present :: proc(flags: ..Flags) -> bool{
-	for flag in flags do if triggered_flags[flag] do return true 
-	
-	return false
-}
-
-// Creates a help message string
-get_help_message :: proc() -> string{
-	help_string: string = ""
-
-	// Debug mode disclaimer
-	if ODIN_DEBUG do help_string = strings.concatenate({help_string, colors.yellow, "[PLEASE NOTE]: This executable was built in debug mode which means it will print additional debug data", colors.reset, "\n\n"}, context.temp_allocator)
-
-	// Usage
-
-	// Get the exe name by looking in the first arg of os.args
-	exe_name := os.args[0]
-
-	exe_name = exe_name[strings.last_index_any(exe_name, "/\\")+1:]
-
-	help_string = strings.concatenate({help_string, "Usage: ", exe_name, " <path_to_file.bf> [options...]"}, context.temp_allocator)
-
-	// Flags explanation
-	longest_flag: int
-
-	// Find longest flag name
-	for info in flag_table do longest_flag = len(info.flag) > longest_flag ? len(info.flag) : longest_flag
-
-	for info in flag_table{
-		padding := longest_flag - len(info.flag) + 4
-
-		help_string = strings.concatenate({help_string, "\n  ", info.flag, strings.repeat(" ", padding), info.desc}, context.temp_allocator)
+	if opt.bf_path == "" {
+		stderr := os.to_stream(os.stderr)
+		if ODIN_DEBUG {
+			fmt.wprintln(stderr, colors.yellow, DEBUG_DISCLAIMER, colors.reset)
+			fmt.wprintln(stderr)
+		}
+		flags.write_usage(stderr, typeid_of(Options), program, style)
+		return "", false
 	}
 
-	return help_string
+	return opt.bf_path, true
 }
