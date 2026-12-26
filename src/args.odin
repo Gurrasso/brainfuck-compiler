@@ -7,8 +7,8 @@ import "core:path/filepath"
 
 Options :: struct {
 	version: bool   `args:"short=v" usage:"Prints the version."`,
-	bf_path: string `args:"pos=0" usage:"Path to brainfuck source file (.bf)."`,
-	output: string `args:"pos=1,short=o" usage:"Output path for generated binary."`,
+	bf_path: string `args:"pos=0,short=p" usage:"Path to brainfuck source file (.bf)."`,
+	output: string  `args:"pos=1,short=o" usage:"Output path for generated binary."`,
 }
 
 DEBUG_DISCLAIMER :: "[PLEASE NOTE]: This executable was built in debug mode which means it will print additional debug data"

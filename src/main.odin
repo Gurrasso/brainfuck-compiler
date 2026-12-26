@@ -14,6 +14,7 @@ import "core:strings"
 import "core:fmt"
 import "core:os"
 import "core:mem"
+import "core:time"
 
 VERSION :: "-"
 
@@ -32,6 +33,11 @@ Error :: enum{
 }
 
 main :: proc(){
+	start_time: time.Time
+	if ODIN_DEBUG do start_time = time.now()
+
+	defer free_all(context.temp_allocator)
+
 	bf_path_rel, should_run := handle_args()
 	if !should_run do return
 
@@ -58,6 +64,7 @@ main :: proc(){
 	}
 
 	tokens: Tokens
+	defer delete(tokens)
 	{
 		err: Lexer_Error
 		tokens, err = tokenize_bf(file_data)
@@ -69,6 +76,7 @@ main :: proc(){
 	}
 
 	program: Program
+	defer delete(program)
 	{
 		err: Parser_Error
 		program, err = parse_tokens(tokens)
@@ -78,6 +86,8 @@ main :: proc(){
 			return
 		}
 	}
+
+	if ODIN_DEBUG do fmt.println("Finished in", time.diff(start_time, time.now()))
 }
 
 // ==========================
@@ -220,7 +230,6 @@ lexer_peek_next :: proc(lexer: ^Lexer) -> rune{
 
 lexer_peek :: proc(lexer: ^Lexer, offset: int = 0) -> rune{
 	if lexer.pos+offset > len(lexer.src) - 1 do return {}
-
 	else do return rune(lexer.src[lexer.pos+offset])
 }
 
@@ -368,6 +377,5 @@ advance_token :: proc(p: ^Parser) -> (Node, Parser_Error){
 
 parser_peek :: proc(p: ^Parser, offset: int = 0) -> Token{
 	if p.pos+offset > len(p.tokens) - 1 do return {}
-
 	else do return p.tokens[p.pos+offset]
 }
