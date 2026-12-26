@@ -23,6 +23,9 @@ Error :: enum{
 	Invalid_Char,
 	Nil_Token_Type,
 
+	Invalid_Token_Type,
+	No_Closing_Bracket,
+
 	Not_Valid_Bf_File,
 	File_Read_Failed,
 	Get_Abs_Path_Failed,
@@ -63,10 +66,6 @@ main :: proc(){
 			print_lexer_error(file_data, err)
 			return
 		}
-	}
-
-	for token in tokens{
-		fmt.println(token.type)
 	}
 
 	program: Program
@@ -250,10 +249,26 @@ tokenize_bf :: proc(file_data: File_Data) -> (Tokens, Lexer_Error){
 //          PARSER
 // =========================
 
+Node_Kind :: enum {
+	Nil,
+
+	Ptr_Inc,
+	Ptr_Dec,
+
+	Data_Inc,
+	Data_Dec,
+
+	Put_Char,
+	Get_Char,
+
+	Loop,
+	EOF,
+}
+
 Node :: struct {
-    kind: Node_Kind,
-    pos:  int,     // from Token.pos, useful for error messages
-    body: []Node,  // only used when kind == .Loop
+	kind: Node_Kind,
+	pos: int,     // from Token.pos, useful for error messages
+	body: []Node,  // only used when kind == .Loop
 }
 
 Program :: []Node
@@ -270,18 +285,7 @@ Parser :: struct{
 	arena: mem.Dynamic_Arena,
 }
 
-Node_Kind :: enum {
-    Ptr_Inc,
-    Ptr_Dec,
-    Data_Inc,
-    Data_Dec,
-    Put_Char,
-    Get_Char,
-    Loop,
-}
-
 parse_tokens :: proc(tokens: Tokens) -> (Program, Parser_Error){
-	program: Program
 	p := new(Parser)
 	p^ = {
 		tokens,
@@ -295,9 +299,75 @@ parse_tokens :: proc(tokens: Tokens) -> (Program, Parser_Error){
 		free(p)
 	}
 
-	return program, {
-		.None,
-		0,
-		{}
+	program := new([dynamic]Node, mem.dynamic_arena_allocator(&p.arena))
+	
+	for {
+		next_node, err := advance_token(p)
+
+		if err.kind != .None do return nil, err
+
+		if next_node.kind == .EOF do break
+
+		append(program, next_node)
 	}
+
+	return program[:], {}
+}
+
+advance_token :: proc(p: ^Parser) -> (Node, Parser_Error){
+	if p.pos > len(p.tokens) - 1 do return {.EOF, p.pos, {}}, {}
+
+	node: Node
+	
+	token := parser_peek(p)
+	#partial switch token.type{
+	case .Ptr_Inc, .Ptr_Dec, .Data_Dec, .Data_Inc, .Get_Char, .Put_Char:
+		node = {
+			Node_Kind(token.type),
+			token.pos,
+			{}
+		}
+	case .Loop_Start:
+		p.pos += 1
+		body := new([dynamic]Node, mem.dynamic_arena_allocator(&p.arena))
+
+		for {
+			if parser_peek(p).type == .Loop_End{
+				node = {
+					.Loop,
+					token.pos,
+					body[:],
+				}
+				break
+			}
+
+			next_node, err := advance_token(p)
+
+			if err.kind != .None do return {}, err
+
+			if next_node.kind == .EOF do return {}, {
+				.No_Closing_Bracket,
+				token.pos,
+				token.value,
+			}
+			
+			append(body, next_node)
+		}
+	case: 
+		return {}, {
+			.Invalid_Token_Type,
+			token.pos,
+			token.value,
+		}
+	}
+
+	p.pos += 1
+
+	return node, {}
+}
+
+parser_peek :: proc(p: ^Parser, offset: int = 0) -> Token{
+	if p.pos+offset > len(p.tokens) - 1 do return {}
+
+	else do return p.tokens[p.pos+offset]
 }

@@ -119,6 +119,10 @@ parser_error_message :: proc(err: Parser_Error, line: int) -> string{
 	#partial switch err.kind{
 	case .None:
 		return fmt.tprintf("No Error at character '%v' on line %v", err.char, line)
+	case .Invalid_Token_Type:
+		return fmt.tprintf("Invalid token type from character '%v' on line %v", err.char, line)
+	case .No_Closing_Bracket:
+		return fmt.tprintf("No closing bracket found for '%v' on line %v", err.char, line)
 	case:
 		return "Unknown tokenizer error"
 	}
