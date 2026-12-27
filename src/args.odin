@@ -11,11 +11,11 @@ Options :: struct {
 	output: string  `args:"pos=1,short=o" usage:"Output path for generated binary."`,
 }
 
-DEBUG_DISCLAIMER :: "[PLEASE NOTE]: This executable was built in debug mode which means it will print additional debug data"
+DEBUG_DISCLAIMER :: "[PLEASE NOTE]: This executable was built in debug mode"
 
 // handle_args parses CLI arguments using core:flags.
 // Returns the brainfuck file path and whether execution should continue.
-handle_args :: proc() -> (bf_path_rel: string, should_run: bool) {
+handle_args :: proc() -> (bf_path_rel: string, output_path_rel: string, should_run: bool) {
 	opt: Options
 	style := flags.Parsing_Style.Unix
 
@@ -43,12 +43,12 @@ handle_args :: proc() -> (bf_path_rel: string, should_run: bool) {
 		}
 
 		flags.print_errors(typeid_of(Options), err, program, style)
-		return "", false
+		return "", "", false
 	}
 
 	if opt.version {
 		fmt.println("Version:", VERSION)
-		return "", false
+		return "", "", false
 	}
 
 	if opt.bf_path == "" {
@@ -58,8 +58,10 @@ handle_args :: proc() -> (bf_path_rel: string, should_run: bool) {
 			fmt.wprintln(stderr)
 		}
 		flags.write_usage(stderr, typeid_of(Options), program, style)
-		return "", false
+		return "", "", false
 	}
 
-	return opt.bf_path, true
+	if opt.output == "" do opt.output = filepath.short_stem(opt.bf_path)
+
+	return opt.bf_path, opt.output, true
 }
