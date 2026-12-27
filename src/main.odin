@@ -15,6 +15,7 @@ import "core:fmt"
 import "core:os"
 import "core:mem"
 import "core:time"
+import llvm "llvm-bind"
 
 VERSION :: "-"
 
@@ -75,11 +76,11 @@ main :: proc(){
 		}
 	}
 
-	program: Program
-	defer delete(program)
+	ast: Ast
+	defer delete(ast)
 	{
 		err: Parser_Error
-		program, err = parse_tokens(tokens)
+		ast, err = parse_tokens(tokens)
 
 		if err.kind != .None{
 			print_parser_error(file_data, err)
@@ -280,7 +281,7 @@ Node :: struct {
 	body: []Node,  // only used when kind == .Loop
 }
 
-Program :: []Node
+Ast :: []Node
 
 Parser_Error :: struct{
 	kind: Error,
@@ -294,7 +295,7 @@ Parser :: struct{
 	arena: mem.Dynamic_Arena,
 }
 
-parse_tokens :: proc(tokens: Tokens) -> (Program, Parser_Error){
+parse_tokens :: proc(tokens: Tokens) -> (Ast, Parser_Error){
 	p := new(Parser)
 	p^ = {
 		tokens,
@@ -308,7 +309,7 @@ parse_tokens :: proc(tokens: Tokens) -> (Program, Parser_Error){
 		free(p)
 	}
 
-	program := new([dynamic]Node, mem.dynamic_arena_allocator(&p.arena))
+	ast := new([dynamic]Node, mem.dynamic_arena_allocator(&p.arena))
 	
 	for {
 		next_node, err := advance_token(p)
@@ -317,10 +318,10 @@ parse_tokens :: proc(tokens: Tokens) -> (Program, Parser_Error){
 
 		if next_node.kind == .EOF do break
 
-		append(program, next_node)
+		append(ast, next_node)
 	}
 
-	return program[:], {}
+	return ast[:], {}
 }
 
 advance_token :: proc(p: ^Parser) -> (Node, Parser_Error){
@@ -379,3 +380,9 @@ parser_peek :: proc(p: ^Parser, offset: int = 0) -> Token{
 	if p.pos+offset > len(p.tokens) - 1 do return {}
 	else do return p.tokens[p.pos+offset]
 }
+
+// ======================
+//        CODEGEN
+// ======================
+
+
