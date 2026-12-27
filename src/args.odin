@@ -7,7 +7,7 @@ import "core:path/filepath"
 
 Options :: struct {
 	version: bool   `args:"short=v" usage:"Prints the version."`,
-	bf_path: string `args:"pos=0,short=p" usage:"Path to brainfuck source file (.bf)."`,
+	bf_path: string `args:"pos=0,short=p" usage:"Path to brainfuck source file (.bf/.b)."`,
 	out: string  `args:"pos=1" usage:"Output path for generated binary."`,
 }
 

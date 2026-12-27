@@ -18,6 +18,7 @@ import "core:fmt"
 import "core:os"
 import "core:mem"
 import "core:time"
+import "core:path/filepath"
 import llvm "llvm-bind"
 
 VERSION :: "-"
@@ -665,15 +666,17 @@ compile_ast :: proc(ast: Ast, obj_path: string) -> Codegen_Error{
 	return {}
 }
 
-link_executable :: proc(obj_path: string, exe_path: string) -> Codegen_Error{
-	exe_path := exe_path
+link_executable :: proc(obj_path: string, bin_path: string) -> Codegen_Error{
+	bin_path := bin_path
 	cmd: []string
 
 	when ODIN_OS == .Windows{
-		exe_path = strings.join({exe_path, "exe"}, ".")
-		cmd = {"clang", obj_path, "-o", exe_path}
+		if len(filepath.ext(bin_path)) == 0 {
+			bin_path = strings.join({bin_path, "exe"}, ".")
+		}
+		cmd = {"clang", obj_path, "-o", bin_path}
 	}else {
-		cmd = {"cc", obj_path, "-o", exe_path}
+		cmd = {"cc", obj_path, "-o", bin_path}
 	}
 
 	state, _, stderr, err := os.process_exec({command = cmd}, context.temp_allocator)

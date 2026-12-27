@@ -100,7 +100,7 @@ bfc <bf_path> [out]
 bfc -v | --version
 ```
 
-- `bf_path`: path to a Brainfuck source file (must end with `.bf`)
+- `bf_path`: path to a Brainfuck source file (must end with `.bf` or `.b`)
 - `out`: optional output name/path for the generated executable (defaults to the input file stem)
 
 ### Examples
@@ -124,11 +124,21 @@ bin\bfc.exe tests\hello_world.bf
 hello_world.exe
 ```
 
+### Example scripts (Linux/macOS)
+
+The repository includes small convenience scripts for the sample programs in `tests/` (build the compiler first with `./build.sh`):
+
+```sh
+mkdir -p build
+./build_examples.sh    # compiles tests/hello_world.bf and tests/addition.bf into build/
+./benchmark_dbfi.sh    # compiles tests/dbfi.bf and runs a small timed dbfi benchmark
+```
+
 ## How it works
 
 The compiler pipeline is:
 
-1. **Read source** - loads the `.bf` input file
+1. **Read source** - loads the `.bf`/`.b` input file
 2. **Lex** - tokenizes Brainfuck commands (and skips whitespace/comments)
 3. **Parse** - builds an AST, with loops represented as nested nodes
 4. **Codegen** - emits LLVM IR for the program
@@ -167,6 +177,8 @@ At runtime, the generated program:
 │   ├── llvm_bind.odin   # LLVM library import + native target initialization
 │   └── llvm-bind/       # LLVM C API bindings (git submodule)
 ├── tests/               # Example Brainfuck programs
+├── build_examples.sh    # Builds example programs into build/
+├── benchmark_dbfi.sh    # Builds and runs a small dbfi benchmark
 ├── build.sh             # Linux/macOS build script
 ├── build.bat            # Windows build script
 └── LICENSE
@@ -176,7 +188,7 @@ At runtime, the generated program:
 
 - This is an early/WIP compiler.
 - The version flag currently reports `Version: -`.
-- Only files ending in `.bf` are accepted.
+- Only files ending in `.bf` or `.b` are accepted.
 - The lexer currently reports an error for unknown/non-command characters (except whitespace and supported comments).
 - The Linux build script is pinned to an LLVM 22 path and may need editing on other systems.
 

@@ -26,7 +26,7 @@ colors :: Color{
 File_Data :: string
 
 load_file :: proc(filepath: string) -> (file_data: File_Data, err: Error){
-	if !has_file_suffix(filepath, "bf") do return "", .Not_Valid_Bf_File
+	if !has_file_suffix(filepath, "bf", "b") do return "", .Not_Valid_Bf_File
 
 	data, read_err := os.read_entire_file(filepath, context.allocator)
 	// Delete the data slice
@@ -44,11 +44,15 @@ load_file :: proc(filepath: string) -> (file_data: File_Data, err: Error){
 	return output_data, nil
 }
 
-has_file_suffix :: proc(filename: string, suffix: cstring) -> bool{
-	filename := string(filename)
-	suffix := string(suffix)
+has_file_suffix :: proc(filename: string, suffixes: ..cstring) -> bool{
+	for suffix in suffixes{
+		filename := string(filename)
+		suffix := string(suffix)
 
-	return strings.has_suffix(filename, suffix)
+		if strings.has_suffix(filename, suffix) do return true
+	}
+
+	return false
 }
 
 create_out_dir :: proc(output_path: string) -> Codegen_Error{
