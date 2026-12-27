@@ -1,0 +1,3 @@
+[submodule "src/llvm-bind"]
+	path = src/llvm-bind
+	url = https://github.com/shiver-language/llvm-bind.git
