@@ -36,7 +36,11 @@ Error :: enum{
 	// Codegen errors
 	Invalid_Node_Type,
 	LLVM_Failed_Verify_Module,
-	LLVM_Failed_Print_Module,
+	LLVM_Failed_Emit_Object,
+	LLVM_Failed_Target,
+	LLVM_Failed_Passes,
+	Linking_Error_Message,
+	Linking_Error_Unknown,
 
 	// File read errors
 	Not_Valid_Bf_File,
@@ -100,8 +104,9 @@ main :: proc(){
 	}
 
 	{
-		err := compile_ast(ast, strings.clone_to_cstring(output_path_rel))
+		err := build_binary(ast, output_path_rel)
 		if err.kind != .None{
+			print_codegen_error(file_data, err)
 			return
 		}
 	}
@@ -408,6 +413,7 @@ Codegen_Error :: struct{
 	position: int,
 	node_kind: Node_Kind,
 	llvm_message: cstring,
+	linking_message: string,
 }
 
 Codegen :: struct {
@@ -489,6 +495,7 @@ emit_nodes :: proc(cg: ^Codegen, nodes: []Node) -> Codegen_Error{
 				node.pos,
 				node.kind,
 				"",
+				"",
 			}
 		}
 	}
@@ -496,7 +503,8 @@ emit_nodes :: proc(cg: ^Codegen, nodes: []Node) -> Codegen_Error{
 	return {}
 }
 
-compile_ast :: proc(ast: Ast, output_path: cstring) -> Codegen_Error{
+compile_ast :: proc(ast: Ast, obj_path: string) -> Codegen_Error{
+	init_native_target()
 	ctx := llvm.ContextCreate()
 	defer llvm.ContextDispose(ctx)
 
@@ -517,8 +525,12 @@ compile_ast :: proc(ast: Ast, output_path: cstring) -> Codegen_Error{
 	calloc_ty := llvm.FunctionType(ptr_ty, raw_data(&calloc_params), 2, 0)
 	calloc_fn := llvm.AddFunction(mod, "calloc", calloc_ty)
 
+	noalias_kind := llvm.GetEnumAttributeKindForName("noalias", 7)
+	noalias_attr := llvm.CreateEnumAttribute(ctx, noalias_kind, 0)
+	llvm.AddAttributeAtIndex(calloc_fn, 0, noalias_attr)
+
 	free_params := [1]llvm.TypeRef{ptr_ty}
-	free_ty := llvm.FunctionType(ptr_ty, raw_data(&free_params), 1, 0)
+	free_ty := llvm.FunctionType(void_ty, raw_data(&free_params), 1, 0)
 	free_fn := llvm.AddFunction(mod, "free", free_ty)
 
 	putchar_params := [1]llvm.TypeRef{i32_ty}
@@ -577,12 +589,113 @@ compile_ast :: proc(ast: Ast, output_path: cstring) -> Codegen_Error{
 	}
 
 	{
-		err: Codegen_Error
-		if llvm.PrintModuleToFile(mod, output_path, &err.llvm_message) != 0 {
-			err.kind = .LLVM_Failed_Print_Module
-			return err
+		triple := llvm.GetDefaultTargetTriple()
+		defer llvm.DisposeMessage(triple)
+
+		llvm.SetTarget(mod, triple)
+
+		target: llvm.TargetRef
+		target_codegen_err: Codegen_Error
+		if llvm.GetTargetFromTriple(triple, &target, &target_codegen_err.llvm_message) != 0 {
+			target_codegen_err.kind = .LLVM_Failed_Target
+			return target_codegen_err
+		}
+
+		cpu := llvm.GetHostCPUName()
+		defer llvm.DisposeMessage(cpu)
+		features := llvm.GetHostCPUFeatures()
+		defer llvm.DisposeMessage(features)
+
+		target_machine := llvm.CreateTargetMachine(
+			target,
+			triple,
+			cpu,
+			features,
+			.Aggressive,
+			.Default,
+			.Default,
+		)
+		defer llvm.DisposeTargetMachine(target_machine)
+
+		data_layout := llvm.CreateTargetDataLayout(target_machine)
+		defer llvm.DisposeTargetData(data_layout)
+		llvm.SetModuleDataLayout(mod, data_layout)
+
+		pass_opts := llvm.CreatePassBuilderOptions()
+		defer llvm.DisposePassBuilderOptions(pass_opts)
+
+		pass_codegen_err: Codegen_Error
+		if pass_err := llvm.RunPasses(mod, "default<O3>", target_machine, pass_opts); pass_err != nil {
+			pass_codegen_err.llvm_message = llvm.GetErrorMessage(pass_err)
+			pass_codegen_err.kind = .LLVM_Failed_Passes
+			return pass_codegen_err
+		}
+
+		{
+			object_file_suffix : string = ODIN_OS == .Windows ? "obj" : "o"
+			// Copy cstring into a mutable [^]u8 buffer (LLVM C API expects non-const char*)
+			path_str := obj_path
+			path_buf := make([]u8, len(path_str) + 1, context.temp_allocator)
+			copy(path_buf, path_str)
+			path_buf[len(path_str)] = 0
+
+			err: Codegen_Error
+			if llvm.TargetMachineEmitToFile(
+				target_machine,
+				mod,
+				cstring(raw_data(path_buf)),
+				.ObjectFile,        // CodeGenFileType (.AssemblyFile or .ObjectFile)
+				&err.llvm_message,
+			) != 0 {
+				err.kind = .LLVM_Failed_Emit_Object
+				return err
+			}
 		}
 	}
 
 	return {}
+}
+
+link_executable :: proc(obj_path: string, exe_path: string) -> Codegen_Error{
+	exe_path := exe_path
+	cmd: []string
+
+	when ODIN_OS == .Windows{
+		exe_path = strings.join({exe_path, "exe"}, ".")
+		cmd = {"clang", obj_path, "-o", exe_path}
+	}else {
+		cmd = {"cc", obj_path, "-o", exe_path}
+	}
+
+	state, _, stderr, err := os.process_exec({command = cmd}, context.temp_allocator)
+	if err != nil || state.exit_code != 0 {
+		if len(stderr) > 0 do return {
+			.Linking_Error_Message,
+			0,
+			.Nil,
+			"",
+			string(stderr),
+		}
+		else do return {
+			.Linking_Error_Unknown,
+			0,
+			.Nil,
+			"",
+			"",
+		}
+	}
+
+	return {}
+}
+
+build_binary :: proc(ast: Ast, output_path: string) -> Codegen_Error{
+	obj_file_suffix : string = ODIN_OS == .Windows ? "obj" : "o"
+	obj_path := strings.join({output_path, obj_file_suffix}, ".")
+	
+	defer os.remove(obj_path)
+
+	err := compile_ast(ast, obj_path)
+	if err.kind != .None do return err
+
+	return link_executable(obj_path, output_path)
 }

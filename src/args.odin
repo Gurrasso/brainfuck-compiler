@@ -8,7 +8,7 @@ import "core:path/filepath"
 Options :: struct {
 	version: bool   `args:"short=v" usage:"Prints the version."`,
 	bf_path: string `args:"pos=0,short=p" usage:"Path to brainfuck source file (.bf)."`,
-	output: string  `args:"pos=1,short=o" usage:"Output path for generated binary."`,
+	out: string  `args:"pos=1" usage:"Output path for generated binary."`,
 }
 
 DEBUG_DISCLAIMER :: "[PLEASE NOTE]: This executable was built in debug mode"
@@ -61,7 +61,7 @@ handle_args :: proc() -> (bf_path_rel: string, output_path_rel: string, should_r
 		return "", "", false
 	}
 
-	if opt.output == "" do opt.output = filepath.short_stem(opt.bf_path)
+	if opt.out == "" do opt.out = filepath.short_stem(opt.bf_path)
 
-	return opt.bf_path, opt.output, true
+	return opt.bf_path, opt.out, true
 }

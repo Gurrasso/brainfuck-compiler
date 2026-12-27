@@ -124,6 +124,38 @@ parser_error_message :: proc(err: Parser_Error, line: int) -> string{
 	case .No_Closing_Bracket:
 		return fmt.tprintf("No closing bracket found for '%v' on line %v", err.char, line)
 	case:
-		return "Unknown tokenizer error"
+		return "Unknown parser error"
+	}
+}
+
+print_codegen_error :: proc(file_data: File_Data, err: Codegen_Error){
+	line, line_pos := find_line_count(file_data, err.position)
+
+	fmt.eprintln(colors.red, "ERROR:", colors.reset, codegen_error_message(err, line))
+
+	if err.llvm_message == "" && err.linking_message == ""{
+		// Print expression
+		fmt.eprintln(" ", get_line(file_data, line))
+
+		// Print caret
+		fmt.eprintln(strings.repeat(" ", line_pos+1), "^")
+	}
+}
+
+// Get the error message depending on the error
+codegen_error_message :: proc(err: Codegen_Error, line: int) -> string{
+	#partial switch err.kind{
+	case .None:
+		return fmt.tprintf("No Error at node '%v' on line %v", err.node_kind, line)
+	case .Invalid_Node_Type:
+		return fmt.tprintf("Invalid node type from node '%v' on line %v", err.node_kind, line)
+	case .LLVM_Failed_Verify_Module, .LLVM_Failed_Passes, .LLVM_Failed_Emit_Object, .LLVM_Failed_Target:
+		return fmt.tprint("LLVM error thrown:", err.llvm_message)
+	case .Linking_Error_Message:
+		return fmt.tprintf("Linking error thrown: %v", err.linking_message)
+	case .Linking_Error_Unknown:
+		return fmt.tprintf("Unknown linking error thrown")
+	case:
+		return "Unknown codegen error"
 	}
 }
