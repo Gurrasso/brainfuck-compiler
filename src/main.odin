@@ -6,6 +6,7 @@
 						and usually just ignores all non valid 
 						characters, can create issues if you for 
 						example want to comment out code)
+	Support for different build modes (obj, asm)
 */
 
 package main
@@ -41,6 +42,7 @@ Error :: enum{
 	LLVM_Failed_Passes,
 	Linking_Error_Message,
 	Linking_Error_Unknown,
+	Output_Dir_Create_Failed,
 
 	// File read errors
 	Not_Valid_Bf_File,
@@ -413,7 +415,7 @@ Codegen_Error :: struct{
 	position: int,
 	node_kind: Node_Kind,
 	llvm_message: cstring,
-	linking_message: string,
+	err_message: string,
 }
 
 Codegen :: struct {
@@ -632,6 +634,13 @@ compile_ast :: proc(ast: Ast, obj_path: string) -> Codegen_Error{
 		}
 
 		{
+			
+			// Ensure output directory exists
+			{
+				err := create_out_dir(obj_path)
+				if err.kind != .None do return err
+			}
+
 			object_file_suffix : string = ODIN_OS == .Windows ? "obj" : "o"
 			// Copy cstring into a mutable [^]u8 buffer (LLVM C API expects non-const char*)
 			path_str := obj_path

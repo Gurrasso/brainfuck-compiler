@@ -2,6 +2,7 @@ package main
 
 import "core:os"
 import "core:strings"
+import "core:path/filepath"
 import "core:fmt"
 
 Color :: struct {
@@ -18,9 +19,9 @@ colors :: Color{
 }
 
 
-// ===========================
-//         LOAD FILES
-// ===========================
+// ======================
+//         FILES
+// ======================
 
 File_Data :: string
 
@@ -48,6 +49,20 @@ has_file_suffix :: proc(filename: string, suffix: cstring) -> bool{
 	suffix := string(suffix)
 
 	return strings.has_suffix(filename, suffix)
+}
+
+create_out_dir :: proc(output_path: string) -> Codegen_Error{
+	output_dir := filepath.dir(output_path)
+	if output_dir != "" && output_dir != "." {
+		if mk_err := os.make_directory_all(output_dir); mk_err != nil {
+			return {
+				kind = .Output_Dir_Create_Failed,
+				err_message = fmt.tprintf("%v (%v)", output_dir, mk_err),
+			}
+		}
+	}
+	
+	return {}
 }
 
 // =======================
@@ -133,7 +148,7 @@ print_codegen_error :: proc(file_data: File_Data, err: Codegen_Error){
 
 	fmt.eprintln(colors.red, "ERROR:", colors.reset, codegen_error_message(err, line))
 
-	if err.llvm_message == "" && err.linking_message == ""{
+	if err.llvm_message == "" && err.err_message == ""{
 		// Print expression
 		fmt.eprintln(" ", get_line(file_data, line))
 
@@ -152,9 +167,11 @@ codegen_error_message :: proc(err: Codegen_Error, line: int) -> string{
 	case .LLVM_Failed_Verify_Module, .LLVM_Failed_Passes, .LLVM_Failed_Emit_Object, .LLVM_Failed_Target:
 		return fmt.tprint("LLVM error thrown:", err.llvm_message)
 	case .Linking_Error_Message:
-		return fmt.tprintf("Linking error thrown: %v", err.linking_message)
+		return fmt.tprintf("Linking error thrown: %v", err.err_message)
 	case .Linking_Error_Unknown:
 		return fmt.tprintf("Unknown linking error thrown")
+	case .Output_Dir_Create_Failed:
+		return fmt.tprintf("Failed to create output directory: %v", err.err_message)
 	case:
 		return "Unknown codegen error"
 	}
