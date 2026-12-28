@@ -6,7 +6,7 @@
 						and usually just ignores all non valid 
 						characters, can create issues if you for 
 						example want to comment out code)
-	Support for different build modes (obj, asm)
+	Support for different levels of optimization
 */
 
 package main
@@ -39,8 +39,10 @@ Error :: enum{
 	Invalid_Node_Type,
 	LLVM_Failed_Verify_Module,
 	LLVM_Failed_Emit_Object,
+	LLVM_Failed_Print_Module,
 	LLVM_Failed_Target,
 	LLVM_Failed_Passes,
+	Invalid_Build_Mode,
 	Linking_Error_Message,
 	Linking_Error_Unknown,
 	Output_Dir_Create_Failed,
@@ -52,18 +54,17 @@ Error :: enum{
 }
 
 main :: proc(){
-	start_time: time.Time
-	if ODIN_DEBUG do start_time = time.now()
+	start_time := time.now()
 
 	defer free_all(context.temp_allocator)
 
-	bf_path_rel, output_path_rel, should_run := handle_args()
+	opt, should_run := handle_args()
 	if !should_run do return
 
 	bf_path_abs: string
 	{
 		err: os.Error
-		bf_path_abs, err = os.get_absolute_path(bf_path_rel, context.temp_allocator)
+		bf_path_abs, err = os.get_absolute_path(opt.bf_path, context.temp_allocator)
 
 		if err != nil{
 			fmt.println(err)
@@ -107,14 +108,16 @@ main :: proc(){
 	}
 
 	{
-		err := build_binary(ast, output_path_rel)
+		err: Codegen_Error
+		if opt.build_mode == .Exe do err = build_binary(ast, opt.out)
+		else do err, _ = compile_ast(ast, opt.out, opt.build_mode)
 		if err.kind != .None{
 			print_codegen_error(file_data, err)
 			return
 		}
 	}
 
-	if ODIN_DEBUG do fmt.println("Finished in", time.diff(start_time, time.now()))
+	if opt.time do fmt.println("Finished in", time.diff(start_time, time.now()))
 }
 
 // ==========================
@@ -506,7 +509,7 @@ emit_nodes :: proc(cg: ^Codegen, nodes: []Node) -> Codegen_Error{
 	return {}
 }
 
-compile_ast :: proc(ast: Ast, obj_path: string) -> Codegen_Error{
+compile_ast :: proc(ast: Ast, output_path: string, build_mode: Build_Mode) -> (Codegen_Error, string){
 	init_native_target()
 	ctx := llvm.ContextCreate()
 	defer llvm.ContextDispose(ctx)
@@ -574,7 +577,7 @@ compile_ast :: proc(ast: Ast, obj_path: string) -> Codegen_Error{
 	// Walk the AST
 	{
 		err := emit_nodes(&cg, ast)
-		if err.kind != .None do return err
+		if err.kind != .None do return err, ""
 	}
 	
 
@@ -587,9 +590,11 @@ compile_ast :: proc(ast: Ast, obj_path: string) -> Codegen_Error{
 		err: Codegen_Error
 		if llvm.VerifyModule(mod, .ReturnStatusAction, &err.llvm_message) != 0{
 			err.kind = .LLVM_Failed_Verify_Module
-			return err
+			return err, ""
 		}
 	}
+
+	llvm_output_path: string
 
 	{
 		triple := llvm.GetDefaultTargetTriple()
@@ -601,7 +606,7 @@ compile_ast :: proc(ast: Ast, obj_path: string) -> Codegen_Error{
 		target_codegen_err: Codegen_Error
 		if llvm.GetTargetFromTriple(triple, &target, &target_codegen_err.llvm_message) != 0 {
 			target_codegen_err.kind = .LLVM_Failed_Target
-			return target_codegen_err
+			return target_codegen_err, ""
 		}
 
 		cpu := llvm.GetHostCPUName()
@@ -631,39 +636,37 @@ compile_ast :: proc(ast: Ast, obj_path: string) -> Codegen_Error{
 		if pass_err := llvm.RunPasses(mod, "default<O3>", target_machine, pass_opts); pass_err != nil {
 			pass_codegen_err.llvm_message = llvm.GetErrorMessage(pass_err)
 			pass_codegen_err.kind = .LLVM_Failed_Passes
-			return pass_codegen_err
+			return pass_codegen_err, ""
 		}
 
 		{
-			
 			// Ensure output directory exists
 			{
-				err := create_out_dir(obj_path)
-				if err.kind != .None do return err
+				err := create_out_dir(output_path)
+				if err.kind != .None do return err, ""
 			}
-
-			object_file_suffix : string = ODIN_OS == .Windows ? "obj" : "o"
-			// Copy cstring into a mutable [^]u8 buffer (LLVM C API expects non-const char*)
-			path_str := obj_path
-			path_buf := make([]u8, len(path_str) + 1, context.temp_allocator)
-			copy(path_buf, path_str)
-			path_buf[len(path_str)] = 0
 
 			err: Codegen_Error
-			if llvm.TargetMachineEmitToFile(
-				target_machine,
-				mod,
-				cstring(raw_data(path_buf)),
-				.ObjectFile,        // CodeGenFileType (.AssemblyFile or .ObjectFile)
-				&err.llvm_message,
-			) != 0 {
-				err.kind = .LLVM_Failed_Emit_Object
-				return err
+			switch build_mode{
+			case .Exe:
+				// Build object file when mode is .Exe
+				// Exe has to handle the linking some other way, not through llvm
+				err, llvm_output_path = build_obj(target_machine, mod, output_path)
+			case .Obj:
+				err, llvm_output_path = build_obj(target_machine, mod, output_path)
+			case .Asm:
+				err, llvm_output_path = build_asm(target_machine, mod, output_path)
+			case .LLVM_IR:
+				err, llvm_output_path = build_llvm_ir(mod, output_path)
+			case:
+				err.kind = .Invalid_Build_Mode
 			}
+
+			if err.kind != .None do return err, llvm_output_path
 		}
 	}
 
-	return {}
+	return {}, llvm_output_path
 }
 
 link_executable :: proc(obj_path: string, bin_path: string) -> Codegen_Error{
@@ -701,13 +704,83 @@ link_executable :: proc(obj_path: string, bin_path: string) -> Codegen_Error{
 }
 
 build_binary :: proc(ast: Ast, output_path: string) -> Codegen_Error{
-	obj_file_suffix : string = ODIN_OS == .Windows ? "obj" : "o"
-	obj_path := strings.join({output_path, obj_file_suffix}, ".")
-	
-	defer os.remove(obj_path)
-
-	err := compile_ast(ast, obj_path)
+	err, obj_path := compile_ast(ast, output_path, .Exe)
+	defer if obj_path != "" do os.remove(obj_path)
 	if err.kind != .None do return err
 
 	return link_executable(obj_path, output_path)
 }
+
+build_obj :: proc(target_machine: llvm.TargetMachineRef, mod: llvm.ModuleRef, output_path: string) -> (Codegen_Error, string) {
+	obj_file_suffix : string = ODIN_OS == .Windows ? "obj" : "o"
+	obj_path := strings.join({output_path, obj_file_suffix}, ".")
+
+	// Copy cstring into a mutable [^]u8 buffer (LLVM C API expects non-const char*)
+	path_str := obj_path
+	path_buf := make([]u8, len(path_str) + 1, context.temp_allocator)
+	copy(path_buf, path_str)
+	path_buf[len(path_str)] = 0
+
+	err: Codegen_Error
+	if llvm.TargetMachineEmitToFile(
+		target_machine,
+		mod,
+		cstring(raw_data(path_buf)),
+		.ObjectFile,
+		&err.llvm_message,
+	) != 0 {
+		err.kind = .LLVM_Failed_Emit_Object
+		return err, ""
+	}
+
+	return err, obj_path
+}
+
+build_asm :: proc(target_machine: llvm.TargetMachineRef, mod: llvm.ModuleRef, output_path: string) -> (Codegen_Error, string) {
+	asm_file_suffix : string = "s"
+	asm_path := strings.join({output_path, asm_file_suffix}, ".")
+
+	// Copy cstring into a mutable [^]u8 buffer (LLVM C API expects non-const char*)
+	path_str := asm_path
+	path_buf := make([]u8, len(path_str) + 1, context.temp_allocator)
+	copy(path_buf, path_str)
+	path_buf[len(path_str)] = 0
+
+	err: Codegen_Error
+	if llvm.TargetMachineEmitToFile(
+		target_machine,
+		mod,
+		cstring(raw_data(path_buf)),
+		.AssemblyFile,
+		&err.llvm_message,
+	) != 0 {
+		err.kind = .LLVM_Failed_Emit_Object
+		return err, ""
+	}
+
+	return err, asm_path
+}
+
+build_llvm_ir :: proc(mod: llvm.ModuleRef, output_path: string) -> (Codegen_Error, string) {
+	ir_file_suffix : string = "ll"
+	ir_path := strings.join({output_path, ir_file_suffix}, ".")
+
+	path_str := ir_path
+	path_buf := make([]u8, len(path_str) + 1, context.temp_allocator)
+	copy(path_buf, path_str)
+	path_buf[len(path_str)] = 0
+
+	err: Codegen_Error
+	if llvm.PrintModuleToFile(
+		mod,
+		cstring(raw_data(path_buf)),
+		&err.llvm_message,
+	) != 0 {
+		err.kind = .LLVM_Failed_Print_Module
+		return err, ""
+	}
+
+	return err, ir_path
+
+}
+

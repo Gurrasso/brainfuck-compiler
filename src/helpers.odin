@@ -168,7 +168,7 @@ codegen_error_message :: proc(err: Codegen_Error, line: int) -> string{
 		return fmt.tprintf("No Error at node '%v' on line %v", err.node_kind, line)
 	case .Invalid_Node_Type:
 		return fmt.tprintf("Invalid node type from node '%v' on line %v", err.node_kind, line)
-	case .LLVM_Failed_Verify_Module, .LLVM_Failed_Passes, .LLVM_Failed_Emit_Object, .LLVM_Failed_Target:
+	case .LLVM_Failed_Verify_Module, .LLVM_Failed_Print_Module, .LLVM_Failed_Passes, .LLVM_Failed_Emit_Object, .LLVM_Failed_Target:
 		return fmt.tprint("LLVM error thrown:", err.llvm_message)
 	case .Linking_Error_Message:
 		return fmt.tprintf("Linking error thrown: %v", err.err_message)
@@ -176,6 +176,8 @@ codegen_error_message :: proc(err: Codegen_Error, line: int) -> string{
 		return fmt.tprintf("Unknown linking error thrown")
 	case .Output_Dir_Create_Failed:
 		return fmt.tprintf("Failed to create output directory: %v", err.err_message)
+	case .Invalid_Build_Mode:
+		return fmt.tprintf("Invalid build mode in compile_ast")
 	case:
 		return "Unknown codegen error"
 	}

@@ -1,6 +1,6 @@
 echo "=== Building dbfi ==="
 
-bin/bfc tests/dbfi.bf build/dbfi
+bin/bfc tests/dbfi.bf build/dbfi --time
 
 echo ""
 echo "=== Running speed test ==="

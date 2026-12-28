@@ -6,12 +6,15 @@ A small Brainfuck compiler written in [Odin](https://odin-lang.org/), using the 
 
 ## Features
 
-- Compiles Brainfuck source (`.bf`) to a native executable
-- Uses LLVM for IR generation, verification, optimization (`default<O3>`), and object emission
+- Compiles Brainfuck source (`.bf`/`.b`) to a native executable
+- Uses LLVM for IR generation, verification, optimization (`default<O3>`), and object/assembly emission
+- Selectable output with `--mode`: executable, object file, assembly, or LLVM IR
+- Optional compile-time reporting with `--time`
 - Supports the standard Brainfuck instructions: `> < + - . , [ ]`
 - Ignores whitespace
 - Supports `//` and `/* */` comments in source files
 - Uses a 30,000-cell tape initialized to zero (`calloc`)
+- Creates the output directory automatically if needed
 
 ## Requirements
 
@@ -96,12 +99,28 @@ The repository includes `build.sh`, but it currently contains a Linux-specific L
 ## Usage
 
 ```text
-bfc <bf_path> [out]
+bfc [options] <bf_path> [out]
 bfc -v | --version
+bfc -h | --help
 ```
 
-- `bf_path`: path to a Brainfuck source file (must end with `.bf` or `.b`)
-- `out`: optional output name/path for the generated executable (defaults to the input file stem)
+- `bf_path` (`-p`): path to a Brainfuck source file (must end with `.bf` or `.b`)
+- `out`: optional output name/path (defaults to the input file stem)
+- `--mode <mode>`: sets the output type (case-insensitive, default: `exe`)
+- `--time`: prints the compile time after a successful build
+- `-v`, `--version`: prints the version
+- `-h`, `--help`: prints usage/flag help
+
+### Build modes
+
+| `--mode` value | Output |
+| --- | --- |
+| `exe` (default) | Native executable (`<out>`, with `.exe` appended on Windows if no extension is given); the intermediate object file is removed |
+| `obj` / `object` | Native object file: `<out>.o` on Linux/macOS, `<out>.obj` on Windows |
+| `asm` / `assembly` / `assembler` | Native assembly: `<out>.s` |
+| `llvm-ir` / `llvm` | Optimized LLVM IR text (`<out>.ll`) |
+
+All modes run LLVM verification and `default<O3>` optimization before emitting output. Only `exe` invokes the system linker.
 
 ### Examples
 
@@ -113,8 +132,14 @@ Linux/macOS:
 ```
 
 ```sh
-./bin/bfc tests/hello_world.bf build/hello
+./bin/bfc tests/hello_world.bf build/hello --time
 ./build/hello
+```
+
+```sh
+./bin/bfc tests/hello_world.bf build/hello --mode obj   # build/hello.o
+./bin/bfc tests/hello_world.bf build/hello --mode asm   # build/hello.s
+./bin/bfc tests/hello_world.bf build/hello --mode llvm-ir --time
 ```
 
 Windows:
@@ -124,14 +149,26 @@ bin\bfc.exe tests\hello_world.bf
 hello_world.exe
 ```
 
-### Example scripts (Linux/macOS)
+```bat
+bin\bfc.exe tests\hello_world.bf build\hello --time
+bin\bfc.exe tests\hello_world.bf build\hello --mode obj
+```
 
-The repository includes small convenience scripts for the sample programs in `tests/` (build the compiler first with `./build.sh`):
+### Example scripts
+
+Convenience scripts build the sample programs in `tests/` with `--time` (build the compiler first: `./build.sh` on Linux/macOS, `build.bat` on Windows):
+
+Linux/macOS:
 
 ```sh
-mkdir -p build
 ./build_examples.sh    # compiles tests/hello_world.bf and tests/addition.bf into build/
 ./benchmark_dbfi.sh    # compiles tests/dbfi.bf and runs a small timed dbfi benchmark
+```
+
+Windows:
+
+```bat
+build_examples.bat     # compiles tests\hello_world.bf and tests\addition.bf into build\ (stops on first failure)
 ```
 
 ## How it works
@@ -143,8 +180,8 @@ The compiler pipeline is:
 3. **Parse** - builds an AST, with loops represented as nested nodes
 4. **Codegen** - emits LLVM IR for the program
 5. **Verify & optimize** - verifies the LLVM module and runs `default<O3>` passes
-6. **Emit object** - writes a native object file (`.o` on Linux/macOS, `.obj` on Windows)
-7. **Link** - invokes the system linker driver to produce the final executable
+6. **Emit output** - depending on `--mode`, writes an object file (`.o`/`.obj`), assembly (`.s`), or LLVM IR text; creating the output directory if needed
+7. **Link** - in `exe` mode, invokes the system linker driver to produce the final executable and removes the temporary object file
 
 At runtime, the generated program:
 - allocates a tape of 30,000 bytes with `calloc`
@@ -177,7 +214,8 @@ At runtime, the generated program:
 │   ├── llvm_bind.odin   # LLVM library import + native target initialization
 │   └── llvm-bind/       # LLVM C API bindings (git submodule)
 ├── tests/               # Example Brainfuck programs
-├── build_examples.sh    # Builds example programs into build/
+├── build_examples.sh    # Builds example programs into build/ (Linux/macOS)
+├── build_examples.bat   # Builds example programs into build\ (Windows)
 ├── benchmark_dbfi.sh    # Builds and runs a small dbfi benchmark
 ├── build.sh             # Linux/macOS build script
 ├── build.bat            # Windows build script
@@ -190,6 +228,7 @@ At runtime, the generated program:
 - The version flag currently reports `Version: -`.
 - Only files ending in `.bf` or `.b` are accepted.
 - The lexer currently reports an error for unknown/non-command characters (except whitespace and supported comments).
+- Debug builds print a disclaimer when invoked with no arguments or `--help`.
 - The Linux build script is pinned to an LLVM 22 path and may need editing on other systems.
 
 ## License
