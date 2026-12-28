@@ -7,6 +7,7 @@
 						characters, can create issues if you for 
 						example want to comment out code)
 	Support for different levels of optimization
+	Optimize the compiler(compacting repeating commands and [+/-] for example)
 */
 
 package main
@@ -783,4 +784,3 @@ build_llvm_ir :: proc(mod: llvm.ModuleRef, output_path: string) -> (Codegen_Erro
 	return err, ir_path
 
 }
-
