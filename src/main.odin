@@ -6,7 +6,7 @@
 						and usually just ignores all non valid 
 						characters, can create issues if you for 
 						example want to comment out code)
-	Support for different levels of optimization
+	Support for different levels of optimization / update readme
 	Optimize the compiler(compacting repeating commands and [+/-] for example)
 */
 
@@ -109,9 +109,14 @@ main :: proc(){
 	}
 
 	{
+		codegen_opt := Codegen_Options{
+			opt.out,
+			opt.build_mode,
+			opt.optimization
+		}
 		err: Codegen_Error
-		if opt.build_mode == .Exe do err = build_binary(ast, opt.out)
-		else do err, _ = compile_ast(ast, opt.out, opt.build_mode)
+		if opt.build_mode == .Exe do err = build_binary(ast, codegen_opt)
+		else do err, _ = compile_ast(ast, codegen_opt)
 		if err.kind != .None{
 			print_codegen_error(file_data, err)
 			return
@@ -443,6 +448,12 @@ Codegen :: struct {
 	getchar_fn: llvm.ValueRef,
 }
 
+Codegen_Options :: struct{
+	output_path: string,
+	mode: Build_Mode,
+	optimization: Optimization_Level,
+}
+
 emit_nodes :: proc(cg: ^Codegen, nodes: []Node) -> Codegen_Error{
 	for node in nodes{
 		#partial switch node.kind{
@@ -510,7 +521,7 @@ emit_nodes :: proc(cg: ^Codegen, nodes: []Node) -> Codegen_Error{
 	return {}
 }
 
-compile_ast :: proc(ast: Ast, output_path: string, build_mode: Build_Mode) -> (Codegen_Error, string){
+compile_ast :: proc(ast: Ast, codegen_opt: Codegen_Options) -> (Codegen_Error, string){
 	init_native_target()
 	ctx := llvm.ContextCreate()
 	defer llvm.ContextDispose(ctx)
@@ -633,8 +644,10 @@ compile_ast :: proc(ast: Ast, output_path: string, build_mode: Build_Mode) -> (C
 		pass_opts := llvm.CreatePassBuilderOptions()
 		defer llvm.DisposePassBuilderOptions(pass_opts)
 
+		optimization := strings.clone_to_cstring(fmt.tprintf("default<%v>", codegen_opt.optimization), context.temp_allocator)
+
 		pass_codegen_err: Codegen_Error
-		if pass_err := llvm.RunPasses(mod, "default<O3>", target_machine, pass_opts); pass_err != nil {
+		if pass_err := llvm.RunPasses(mod, optimization, target_machine, pass_opts); pass_err != nil {
 			pass_codegen_err.llvm_message = llvm.GetErrorMessage(pass_err)
 			pass_codegen_err.kind = .LLVM_Failed_Passes
 			return pass_codegen_err, ""
@@ -643,22 +656,22 @@ compile_ast :: proc(ast: Ast, output_path: string, build_mode: Build_Mode) -> (C
 		{
 			// Ensure output directory exists
 			{
-				err := create_out_dir(output_path)
+				err := create_out_dir(codegen_opt.output_path)
 				if err.kind != .None do return err, ""
 			}
 
 			err: Codegen_Error
-			switch build_mode{
+			switch codegen_opt.mode{
 			case .Exe:
 				// Build object file when mode is .Exe
 				// Exe has to handle the linking some other way, not through llvm
-				err, llvm_output_path = build_obj(target_machine, mod, output_path)
+				err, llvm_output_path = build_obj(target_machine, mod, codegen_opt.output_path)
 			case .Obj:
-				err, llvm_output_path = build_obj(target_machine, mod, output_path)
+				err, llvm_output_path = build_obj(target_machine, mod, codegen_opt.output_path)
 			case .Asm:
-				err, llvm_output_path = build_asm(target_machine, mod, output_path)
+				err, llvm_output_path = build_asm(target_machine, mod, codegen_opt.output_path)
 			case .LLVM_IR:
-				err, llvm_output_path = build_llvm_ir(mod, output_path)
+				err, llvm_output_path = build_llvm_ir(mod, codegen_opt.output_path)
 			case:
 				err.kind = .Invalid_Build_Mode
 			}
@@ -704,12 +717,15 @@ link_executable :: proc(obj_path: string, bin_path: string) -> Codegen_Error{
 	return {}
 }
 
-build_binary :: proc(ast: Ast, output_path: string) -> Codegen_Error{
-	err, obj_path := compile_ast(ast, output_path, .Exe)
+build_binary :: proc(ast: Ast, codegen_opt: Codegen_Options) -> Codegen_Error{
+	codegen_opt := codegen_opt
+	codegen_opt.mode = .Exe // build mode needs to be exe for binary generation
+
+	err, obj_path := compile_ast(ast, codegen_opt)
 	defer if obj_path != "" do os.remove(obj_path)
 	if err.kind != .None do return err
 
-	return link_executable(obj_path, output_path)
+	return link_executable(obj_path, codegen_opt.output_path)
 }
 
 build_obj :: proc(target_machine: llvm.TargetMachineRef, mod: llvm.ModuleRef, output_path: string) -> (Codegen_Error, string) {

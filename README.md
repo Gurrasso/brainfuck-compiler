@@ -7,7 +7,8 @@ A small Brainfuck compiler written in [Odin](https://odin-lang.org/), using the 
 ## Features
 
 - Compiles Brainfuck source (`.bf`/`.b`) to a native executable
-- Uses LLVM for IR generation, verification, optimization (`default<O3>`), and object/assembly emission
+- Uses LLVM for IR generation, verification, optimization (`default<O0>`–`default<O3>`), and object/assembly emission
+- Configurable optimization level with `-O` / `--optimization` (default: `O3`)
 - Selectable output with `--mode`: executable, object file, assembly, or LLVM IR
 - Optional compile-time reporting with `--time`
 - Supports the standard Brainfuck instructions: `> < + - . , [ ]`
@@ -105,8 +106,9 @@ bfc -h | --help
 ```
 
 - `bf_path` (`-p`): path to a Brainfuck source file (must end with `.bf` or `.b`)
-- `out`: optional output name/path (defaults to the input file stem)
+- `out` (`-o`): optional output name/path (defaults to the input file stem)
 - `--mode <mode>`: sets the output type (case-insensitive, default: `exe`)
+- `-O <level>`, `--optimization <level>`: sets the LLVM optimization level (default: `O3`)
 - `--time`: prints the compile time after a successful build
 - `-v`, `--version`: prints the version
 - `-h`, `--help`: prints usage/flag help
@@ -120,7 +122,20 @@ bfc -h | --help
 | `asm` / `assembly` / `assembler` | Native assembly: `<out>.s` |
 | `llvm-ir` / `llvm` | Optimized LLVM IR text (`<out>.ll`) |
 
-All modes run LLVM verification and `default<O3>` optimization before emitting output. Only `exe` invokes the system linker.
+All modes run LLVM verification and the selected optimization passes before emitting output. Only `exe` invokes the system linker.
+
+### Optimization levels
+
+`-O` / `--optimization` accepts `0`–`3` (or `O0`–`O3`, case-insensitive for the `O` prefix) and maps to LLVM's `default<O<n>>` pass pipeline:
+
+| `-O` value | LLVM passes |
+| --- | --- |
+| `0` / `O0` | `default<O0>` (no optimization) |
+| `1` / `O1` | `default<O1>` |
+| `2` / `O2` | `default<O2>` |
+| `3` / `O3` (default) | `default<O3>` |
+
+Both `-O 2` and `-O2` work; an invalid level prints an error and usage.
 
 ### Examples
 
@@ -139,7 +154,8 @@ Linux/macOS:
 ```sh
 ./bin/bfc tests/hello_world.bf build/hello --mode obj   # build/hello.o
 ./bin/bfc tests/hello_world.bf build/hello --mode asm   # build/hello.s
-./bin/bfc tests/hello_world.bf build/hello --mode llvm-ir --time
+./bin/bfc tests/hello_world.bf build/hello --mode llvm-ir -O 2 --time
+./bin/bfc tests/hello_world.bf build/unoptimized -O0
 ```
 
 Windows:
@@ -179,8 +195,8 @@ The compiler pipeline is:
 2. **Lex** - tokenizes Brainfuck commands (and skips whitespace/comments)
 3. **Parse** - builds an AST, with loops represented as nested nodes
 4. **Codegen** - emits LLVM IR for the program
-5. **Verify & optimize** - verifies the LLVM module and runs `default<O3>` passes
-6. **Emit output** - depending on `--mode`, writes an object file (`.o`/`.obj`), assembly (`.s`), or LLVM IR text; creating the output directory if needed
+5. **Verify & optimize** - verifies the LLVM module and runs `default<O<n>>` passes based on `-O` (`O3` by default)
+6. **Emit output** - depending on `--mode`, writes an object file (`.o`/`.obj`), assembly (`.s`), or LLVM IR text (`.ll`); creating the output directory if needed
 7. **Link** - in `exe` mode, invokes the system linker driver to produce the final executable and removes the temporary object file
 
 At runtime, the generated program:

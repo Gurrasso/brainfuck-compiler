@@ -13,19 +13,28 @@ Build_Mode :: enum{
 	LLVM_IR,
 }
 
+Optimization_Level :: enum{
+	O0,
+	O1,
+	O2,
+	O3,
+}
+
 Options :: struct{
 	bf_path: string,
 	out: string,
 	build_mode: Build_Mode,
 	time: bool,
+	optimization: Optimization_Level,
 }
 
 Flags :: struct {
 		version: bool   `args:"short=v" usage:"Prints the version."`,
 		bf_path: string `args:"pos=0,short=p" usage:"Path to brainfuck source file (.bf/.b)."`,
-		out: string  `args:"pos=1" usage:"Output path for generated file."`,
+		out: string  `args:"pos=1,short=o" usage:"Output path for generated file."`,
 		mode: string `args:"name=mode" usage:"Sets the build mode (exe, obj, asm, llvm-ir). Default: exe."`,
-		time: bool `usage:"Prints the compile-time"`,
+		optimization: string `args:"name=optimization,short=O" usage:"Sets the optimization level (0, 1, 2, 3). Default: O3."`,
+		time: bool `usage:"Prints the compile-time."`,
 	}
 
 DEBUG_DISCLAIMER :: "[PLEASE NOTE]: This executable was built in debug mode"
@@ -34,7 +43,7 @@ DEBUG_DISCLAIMER :: "[PLEASE NOTE]: This executable was built in debug mode"
 handle_args :: proc() -> (opt: Options, should_run: bool) {
 	style := flags.Parsing_Style.Unix
 
-	raw: Flags 
+	raw: Flags
 
 	args: []string = os.args[1:] if len(os.args) > 1 else {}
 	program := filepath.base(os.args[0]) if len(os.args) > 0 else "bfc"
@@ -96,11 +105,29 @@ handle_args :: proc() -> (opt: Options, should_run: bool) {
 		return {}, false
 	}
 
+	optimization: Optimization_Level
+	switch {
+	case raw.optimization == "", raw.optimization == "3", strings.equal_fold(raw.optimization, "O3"):
+		optimization = .O3
+	case raw.optimization == "0", strings.equal_fold(raw.optimization, "O0"):
+		optimization = .O0
+	case raw.optimization == "1", strings.equal_fold(raw.optimization, "O1"):
+		optimization = .O1
+	case raw.optimization == "2", strings.equal_fold(raw.optimization, "O2"):
+		optimization = .O2
+	case:
+		stderr := os.to_stream(os.stderr)
+		fmt.eprintfln("%sERROR:%s Invalid optimization level '%s'.", colors.red, colors.reset, raw.optimization)
+		flags.write_usage(stderr, typeid_of(Flags), program, style)
+		return {}, false
+	}
+
 
 	return {
 		raw.bf_path,
 		raw.out,
 		mode,
-		raw.time
+		raw.time,
+		optimization,
 	}, true
 }
