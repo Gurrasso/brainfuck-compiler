@@ -39,7 +39,7 @@ The provided build scripts are intentionally simple and may need adjustment for 
   -extra-linker-flags="/usr/lib/llvm22/lib/libLLVM.so"
   ```
   If your LLVM version or install location is different, update this path in `build.sh`.
-- **Windows (`build.bat`)** builds with Odin and expects the LLVM C library to be discoverable as `LLVM-C.lib` (see `src/llvm_bind.odin`). The final executable is linked using `clang`.
+- **Windows (`build.bat`)** builds with Odin and imports the LLVM C library from `src/llvm-bind/llvm-install/lib/LLVM-C.lib` (see `src/llvm_bind.odin`). This follows the `llvm-bind` submodule's Windows convention: place the extracted LLVM archive as `llvm-install/` in the root of the bindings project (`src/llvm-bind/`). The final executable is linked using `clang`.
 - **macOS** can use `build.sh` as a starting point, but the Linux-specific `libLLVM.so` path will likely need to be changed to match your local LLVM installation (for example a Homebrew LLVM `.dylib` path).
 
 Supported target architectures (native target initialization): **x86_64** and **arm64**.
@@ -86,7 +86,7 @@ Output:
 - `bin\bfc.exe`
 
 Notes:
-- Make sure LLVM is installed and `LLVM-C.lib` can be found by your linker/toolchain.
+- Place an extracted LLVM installation in `src/llvm-bind/llvm-install/` so that `src/llvm-bind/llvm-install/lib/LLVM-C.lib` exists. This matches the `shiver-language/llvm-bind` Windows setup (the archive is extracted/renamed to `llvm-install` in the bindings project root; do not place it in the project that imports the bindings).
 - Make sure `clang` is installed and available in `PATH` (used for linking the generated object).
 
 ### macOS
@@ -214,7 +214,7 @@ At runtime, the generated program:
   - Windows: `.obj`
 - **LLVM library imported by Odin** (`src/llvm_bind.odin`)
   - Linux/macOS: `system:LLVM`
-  - Windows: `system:LLVM-C.lib`
+  - Windows: `llvm-bind/llvm-install/lib/LLVM-C.lib` (bundled inside the `src/llvm-bind` submodule, per the bindings' Windows convention)
 - **Build script behavior**
   - `build.sh` passes an explicit LLVM shared library path (`/usr/lib/llvm22/lib/libLLVM.so`)
   - `build.bat` does not pass an explicit LLVM linker path

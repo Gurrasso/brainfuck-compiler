@@ -2,7 +2,7 @@ package main
 
 when ODIN_OS == .Windows {
 	// Matches shiver-language/llvm-bind on Windows
-	foreign import llvm_sys "system:LLVM-C.lib"
+	foreign import llvm_sys "llvm-bind/llvm-install/lib/LLVM-C.lib"
 } else {
 	// Matches shiver-language/llvm-bind on Linux & macOS
 	foreign import llvm_sys "system:LLVM"
